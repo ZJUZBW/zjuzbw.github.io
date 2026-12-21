@@ -1969,10 +1969,14 @@
 
     document.getElementById("optLevelSelect").addEventListener("change", e => {
       state.optLevel = Number(e.target.value);
+      if (typeof duchyEvalCache !== "undefined") duchyEvalCache.clear();
+      if (typeof syncDuchyControlsUI === "function") syncDuchyControlsUI();
       const curD = getActiveDistrict(); renderOptimizer(curD); renderAttachedBuildings(curD);
     });
     document.getElementById("optEraSelect").addEventListener("change", e => {
       state.optEra = Number(e.target.value);
+      if (typeof duchyEvalCache !== "undefined") duchyEvalCache.clear();
+      if (typeof syncDuchyControlsUI === "function") syncDuchyControlsUI();
       const curD = getActiveDistrict(); renderOptimizer(curD); renderAttachedBuildings(curD);
     });
     document.getElementById("optExtraSlotsBar").addEventListener("click", e => {
@@ -2664,7 +2668,17 @@
       }
       if (basisEl) {
         const modeTxt = state.taxMode === "normal" ? "非部落制(常规)" : "部落制";
-        basisEl.innerHTML = `当前测算标准：<span class="text-amber-300">${ERA_NAMES_ZH[state.optEra] || ""}</span> · 主建筑 <span class="text-amber-300">Lv.${state.optLevel}</span> · ${modeTxt} · 商品需求<span class="${state.optNeedsOk ? "text-emerald-300" : "text-slate-500"}">${state.optNeedsOk ? "已满足" : "未满足"}</span> · 特殊文化/革新/宗教 <span class="text-sky-300">${state.optCultureFaithSet.size} 项</span> · 贸易产值按 <span class="text-emerald-300">产量 × 基础单价</span>（不含市场波动）`;
+        const shortEraLabels = { 0: "部落", 1: "早期", 2: "中期", 3: "晚期" };
+        const eraBtns = [0, 1, 2, 3].map(era => {
+          const active = Number(state.optEra) === era;
+          const maxLv = ERA_MAX_LEVEL[era] || 10;
+          return `<button type="button" data-dera="${era}" class="px-1.5 py-0.5 rounded border text-[11px] font-medium transition ${
+            active
+              ? "bg-amber-500/25 text-amber-200 border-amber-500/60"
+              : "bg-slate-900/70 text-slate-400 border-slate-700/80 hover:text-slate-200 hover:border-slate-500"
+          }" title="切换至${ERA_NAMES_ZH[era]}，自动设为最高主建筑 Lv.${maxLv}">${shortEraLabels[era]} Lv.${maxLv}</button>`;
+        }).join("");
+        basisEl.innerHTML = `<div class="flex flex-wrap items-center gap-1.5"><span>当前测算标准：<span class="text-amber-300">${ERA_NAMES_ZH[state.optEra] || ""}</span> · 主建筑 <span class="text-amber-300">Lv.${state.optLevel}</span></span><span class="inline-flex flex-wrap items-center gap-1 ml-0.5">${eraBtns}</span><span class="text-slate-500">·</span><span>${modeTxt} · 商品需求<span class="${state.optNeedsOk ? "text-emerald-300" : "text-slate-500"}">${state.optNeedsOk ? "已满足" : "未满足"}</span> · 特殊文化/革新/宗教 <span class="text-sky-300">${state.optCultureFaithSet.size} 项</span> · 贸易产值按 <span class="text-emerald-300">产量 × 基础单价</span>（不含市场波动）</span></div>`;
       }
     }
 
@@ -3164,17 +3178,27 @@
       state.duchySearchQuery = e.target.value;
       renderDuchyPlanner();
     });
-    document.getElementById("duchyEraSelect").addEventListener("change", e => {
-      const era = Number(e.target.value);
-      state.optEra = era;
-      state.optLevel = ERA_MAX_LEVEL[era] || 10;
+    function setDuchyEra(era) {
+      const safeEra = Number.isFinite(era) && ERA_MAX_LEVEL[era] != null ? era : 3;
+      state.optEra = safeEra;
+      state.optLevel = ERA_MAX_LEVEL[safeEra];
       const optEraEl = document.getElementById("optEraSelect");
       const optLvEl = document.getElementById("optLevelSelect");
-      if (optEraEl) optEraEl.value = String(era);
+      const duchyEraEl = document.getElementById("duchyEraSelect");
+      if (optEraEl) optEraEl.value = String(safeEra);
       if (optLvEl) optLvEl.value = String(state.optLevel);
+      if (duchyEraEl) duchyEraEl.value = String(safeEra);
       duchyEvalCache.clear();
       renderAll();
       renderDuchyPlanner();
+    }
+    document.getElementById("duchyEraSelect").addEventListener("change", e => {
+      setDuchyEra(Number(e.target.value));
+    });
+    document.getElementById("duchyActiveBasis").addEventListener("click", e => {
+      const btn = e.target.closest("button[data-dera]");
+      if (!btn) return;
+      setDuchyEra(Number(btn.dataset.dera));
     });
     document.getElementById("duchyTerrainMode").addEventListener("change", e => {
       state.terrainMode = e.target.value;
