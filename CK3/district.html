@@ -117,11 +117,24 @@
       <div id="districtSelector" class="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 lg:grid-cols-8 gap-2 max-h-48 overflow-y-auto pr-1"></div>
     </header>
 
+    <!-- Mobile-Friendly Workspace Mode Tabs -->
+    <nav id="workspaceTabs" class="grid grid-cols-3 gap-1.5 p-1.5 rounded-2xl card-surface shadow-lg" aria-label="视图切换">
+      <button type="button" data-wtab="district" class="px-2 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-amber-500/20 text-amber-200 border border-amber-500/45 shadow-sm">
+        <span class="hidden sm:inline">🔍 </span>区划与最佳组合
+      </button>
+      <button type="button" data-wtab="county" class="px-2 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition bg-slate-900/60 text-slate-400 border border-transparent hover:text-slate-200 hover:bg-slate-800/70">
+        <span class="hidden sm:inline">📍 </span>伯爵领预设
+      </button>
+      <button type="button" data-wtab="duchy" class="px-2 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition bg-slate-900/60 text-slate-400 border border-transparent hover:text-slate-200 hover:bg-slate-800/70">
+        <span class="hidden sm:inline">🏛 </span>公爵领规划
+      </button>
+    </nav>
+
     <!-- Active District Banner -->
     <section id="districtSummary" class="card-surface rounded-2xl p-4 sm:p-5 shadow-lg"></section>
 
     <!-- County Presets Panel -->
-    <section id="countyPresetSection" class="card-surface rounded-2xl p-4 sm:p-5 shadow-lg space-y-3">
+    <section id="countyPresetSection" class="hidden card-surface rounded-2xl p-4 sm:p-5 shadow-lg space-y-3">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div class="flex flex-wrap items-center gap-2">
           <h2 class="text-base sm:text-lg font-semibold text-white">伯爵领预设与强力产地筛选</h2>
@@ -184,88 +197,6 @@
             显示更多伯爵领
           </button>
         </div>
-      </div>
-    </section>
-
-    <!-- Duchy Planner & Preset Filter -->
-    <section id="duchyPlannerSection" class="card-surface rounded-2xl p-4 sm:p-5 shadow-lg space-y-3">
-      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-2">
-          <h2 class="text-sm sm:text-base font-semibold text-white">公爵领规划与预设筛选</h2>
-          <span id="duchyCountBadge" class="px-2 py-0.5 text-[11px] font-medium rounded-full badge-blue">共 920 个公爵领（≥4 伯爵领：505 个）</span>
-          <span id="duchyModeBadge" class="hidden px-2 py-0.5 text-[11px] font-medium rounded-full badge-gold"></span>
-        </div>
-        <button id="btnToggleDuchyPanel" type="button" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/80 text-slate-300 hover:text-white transition self-start sm:self-auto">
-          展开 ▾
-        </button>
-      </div>
-
-      <div id="duchyPanelBody" class="hidden space-y-3">
-        <div class="flex flex-col lg:flex-row gap-2 text-xs">
-          <div class="flex-1">
-            <input id="duchySearchInput" type="search" placeholder="搜索公爵领或内含伯爵领名称（例如：浙西、河南、西西里、波希米亚、杭州）..."
-              class="w-full rounded-xl bg-slate-900/90 border border-slate-700/80 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500/60" />
-          </div>
-          <label class="inline-flex items-center gap-1.5 text-slate-300 bg-slate-900/80 border border-slate-700/80 rounded-lg px-2.5 py-1 cursor-pointer">
-            <input id="duchyOnly4Plus" type="checkbox" class="accent-amber-500" />
-            <span>仅显示 ≥4 伯爵领</span>
-          </label>
-          <div id="duchyPresetTabs" class="flex flex-wrap items-center gap-1.5">
-            <button type="button" data-dmode="tax" class="px-2.5 py-1 rounded-lg border text-xs font-medium transition bg-amber-500/20 text-amber-300 border-amber-500/45">最佳当地税收</button>
-            <button type="button" data-dmode="self_tax" class="px-2.5 py-1 rounded-lg border text-xs font-medium transition bg-slate-900/80 text-slate-400 border-slate-700 hover:text-slate-200">自给自足（最佳税收）</button>
-            <button type="button" data-dmode="self_trade" class="px-2.5 py-1 rounded-lg border text-xs font-medium transition bg-slate-900/80 text-slate-400 border-slate-700 hover:text-slate-200">自给自足（最佳贸易产值）</button>
-            <button type="button" data-dmode="trade" class="px-2.5 py-1 rounded-lg border text-xs font-medium transition bg-slate-900/80 text-slate-400 border-slate-700 hover:text-slate-200">最佳贸易产值</button>
-          </div>
-        </div>
-        <!-- Unified Condition Controls inside Duchy Planner -->
-        <div class="rounded-xl bg-slate-900/65 border border-slate-800 p-2.5 space-y-2 text-xs">
-          <div class="flex flex-wrap items-center gap-2">
-            <label class="inline-flex items-center gap-1.5 text-slate-300 bg-slate-900/90 border border-slate-700/80 rounded-lg px-2.5 py-1">
-              <span>时代(自动设最高等级)</span>
-              <select id="duchyEraSelect" class="bg-slate-900 text-amber-300 font-semibold rounded px-1 focus:outline-none">
-                <option value="0">部落时代 (Lv.2)</option>
-                <option value="1">中世纪早期 (Lv.4)</option>
-                <option value="2">中世纪中期 (Lv.6)</option>
-                <option value="3" selected>中世纪晚期 (Lv.10)</option>
-              </select>
-            </label>
-            <label class="inline-flex items-center gap-1.5 text-slate-300 bg-slate-900/90 border border-slate-700/80 rounded-lg px-2.5 py-1 cursor-pointer">
-              <input id="duchyNeedsOk" type="checkbox" checked class="accent-amber-500" />
-              <span>默认商品需求已满足</span>
-            </label>
-            <button id="duchySilkRoadBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white transition" title="一键切换天朝/东亚默认地区与丝路革新（龙窑·陶瓷、漆器工坊·林木、米酒酿酒坊·水稻）">
-              <span>天朝地区革新</span>
-              <span id="duchySilkRoadCnt" class="text-[11px] font-mono text-amber-300">0/3</span>
-            </button>
-            <button id="duchyCfToggleBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white transition">
-              <span>特殊文化/革新/宗教解锁</span>
-              <span id="duchyCfCnt" class="text-[11px] font-mono text-sky-300">0</span>
-              <span class="opacity-70">▾</span>
-            </button>
-          </div>
-          <div id="duchyCfPanel" class="hidden pt-2 border-t border-slate-800/80 space-y-1.5">
-            <div class="flex items-center justify-between text-[11px] text-slate-400">
-              <span>勾选后同步作用于主计算器与公爵领测算：</span>
-              <div class="flex items-center gap-1.5">
-                <button id="duchyCfSelectAll" type="button" class="px-2 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-300 hover:text-white">全选</button>
-                <button id="duchyCfClearAll" type="button" class="px-2 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-300 hover:text-white">清空</button>
-              </div>
-            </div>
-            <div id="duchyCfGrid" class="flex flex-wrap gap-1.5"></div>
-          </div>
-          <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span class="text-slate-400 shrink-0">优先考虑资源：</span>
-            <select id="duchyPrioMode" class="bg-slate-900 border border-slate-700/80 text-amber-300 font-semibold rounded-md px-1.5 py-0.5 focus:outline-none">
-              <option value="off">不启用</option>
-              <option value="first">第一优先级</option>
-              <option value="second">第二优先级</option>
-            </select>
-            <div id="duchyPrioCats" class="flex flex-wrap items-center gap-1"></div>
-          </div>
-          <div id="duchyActiveBasis" class="text-[11px] text-slate-400"></div>
-        </div>
-        <div id="duchyList" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2 max-h-48 overflow-y-auto pr-1"></div>
-        <div id="duchyDetailPanel" class="rounded-xl bg-slate-900/75 border border-slate-800 p-3 sm:p-4 space-y-3"></div>
       </div>
     </section>
 
@@ -476,8 +407,90 @@
       <div id="optimizerResults" class="grid grid-cols-1 lg:grid-cols-2 gap-4"></div>
     </section>
 
+    <!-- Duchy Planner & Preset Filter -->
+    <section id="duchyPlannerSection" class="hidden card-surface rounded-2xl p-4 sm:p-5 shadow-lg space-y-3">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div class="flex flex-wrap items-center gap-2">
+          <h2 class="text-sm sm:text-base font-semibold text-white">公爵领规划与预设筛选</h2>
+          <span id="duchyCountBadge" class="px-2 py-0.5 text-[11px] font-medium rounded-full badge-blue">共 920 个公爵领（≥4 伯爵领：505 个）</span>
+          <span id="duchyModeBadge" class="hidden px-2 py-0.5 text-[11px] font-medium rounded-full badge-gold"></span>
+        </div>
+        <button id="btnToggleDuchyPanel" type="button" class="px-2.5 py-1 text-xs font-medium rounded-lg border border-slate-700 bg-slate-800/80 text-slate-300 hover:text-white transition self-start sm:self-auto">
+          展开 ▾
+        </button>
+      </div>
+
+      <div id="duchyPanelBody" class="hidden space-y-3">
+        <div class="flex flex-col lg:flex-row gap-2 text-xs">
+          <div class="flex-1">
+            <input id="duchySearchInput" type="search" placeholder="搜索公爵领或内含伯爵领名称（例如：浙西、河南、西西里、波希米亚、杭州）..."
+              class="w-full rounded-xl bg-slate-900/90 border border-slate-700/80 px-3 py-1.5 text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-amber-500/60" />
+          </div>
+          <label class="inline-flex items-center gap-1.5 text-slate-300 bg-slate-900/80 border border-slate-700/80 rounded-lg px-2.5 py-1 cursor-pointer">
+            <input id="duchyOnly4Plus" type="checkbox" class="accent-amber-500" />
+            <span>仅显示 ≥4 伯爵领</span>
+          </label>
+          <div id="duchyPresetTabs" class="flex flex-wrap items-center gap-1.5">
+            <button type="button" data-dmode="tax" class="px-2.5 py-1 rounded-lg border text-xs font-medium transition bg-amber-500/20 text-amber-300 border-amber-500/45">最佳当地税收</button>
+            <button type="button" data-dmode="self_tax" class="px-2.5 py-1 rounded-lg border text-xs font-medium transition bg-slate-900/80 text-slate-400 border-slate-700 hover:text-slate-200">自给自足（最佳税收）</button>
+            <button type="button" data-dmode="self_trade" class="px-2.5 py-1 rounded-lg border text-xs font-medium transition bg-slate-900/80 text-slate-400 border-slate-700 hover:text-slate-200">自给自足（最佳贸易产值）</button>
+            <button type="button" data-dmode="trade" class="px-2.5 py-1 rounded-lg border text-xs font-medium transition bg-slate-900/80 text-slate-400 border-slate-700 hover:text-slate-200">最佳贸易产值</button>
+          </div>
+        </div>
+        <!-- Unified Condition Controls inside Duchy Planner -->
+        <div class="rounded-xl bg-slate-900/65 border border-slate-800 p-2.5 space-y-2 text-xs">
+          <div class="flex flex-wrap items-center gap-2">
+            <label class="inline-flex items-center gap-1.5 text-slate-300 bg-slate-900/90 border border-slate-700/80 rounded-lg px-2.5 py-1">
+              <span>时代(自动设最高等级)</span>
+              <select id="duchyEraSelect" class="bg-slate-900 text-amber-300 font-semibold rounded px-1 focus:outline-none">
+                <option value="0">部落时代 (Lv.2)</option>
+                <option value="1">中世纪早期 (Lv.4)</option>
+                <option value="2">中世纪中期 (Lv.6)</option>
+                <option value="3" selected>中世纪晚期 (Lv.10)</option>
+              </select>
+            </label>
+            <label class="inline-flex items-center gap-1.5 text-slate-300 bg-slate-900/90 border border-slate-700/80 rounded-lg px-2.5 py-1 cursor-pointer">
+              <input id="duchyNeedsOk" type="checkbox" checked class="accent-amber-500" />
+              <span>默认商品需求已满足</span>
+            </label>
+            <button id="duchySilkRoadBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white transition" title="一键切换天朝/东亚默认地区与丝路革新（龙窑·陶瓷、漆器工坊·林木、米酒酿酒坊·水稻）">
+              <span>天朝地区革新</span>
+              <span id="duchySilkRoadCnt" class="text-[11px] font-mono text-amber-300">0/3</span>
+            </button>
+            <button id="duchyCfToggleBtn" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800/70 text-slate-300 hover:text-white transition">
+              <span>特殊文化/革新/宗教解锁</span>
+              <span id="duchyCfCnt" class="text-[11px] font-mono text-sky-300">0</span>
+              <span class="opacity-70">▾</span>
+            </button>
+          </div>
+          <div id="duchyCfPanel" class="hidden pt-2 border-t border-slate-800/80 space-y-1.5">
+            <div class="flex items-center justify-between text-[11px] text-slate-400">
+              <span>勾选后同步作用于主计算器与公爵领测算：</span>
+              <div class="flex items-center gap-1.5">
+                <button id="duchyCfSelectAll" type="button" class="px-2 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-300 hover:text-white">全选</button>
+                <button id="duchyCfClearAll" type="button" class="px-2 py-0.5 rounded border border-slate-700 bg-slate-800 text-slate-300 hover:text-white">清空</button>
+              </div>
+            </div>
+            <div id="duchyCfGrid" class="flex flex-wrap gap-1.5"></div>
+          </div>
+          <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span class="text-slate-400 shrink-0">优先考虑资源：</span>
+            <select id="duchyPrioMode" class="bg-slate-900 border border-slate-700/80 text-amber-300 font-semibold rounded-md px-1.5 py-0.5 focus:outline-none">
+              <option value="off">不启用</option>
+              <option value="first">第一优先级</option>
+              <option value="second">第二优先级</option>
+            </select>
+            <div id="duchyPrioCats" class="flex flex-wrap items-center gap-1"></div>
+          </div>
+          <div id="duchyActiveBasis" class="text-[11px] text-slate-400"></div>
+        </div>
+        <div id="duchyList" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6 gap-2 max-h-48 overflow-y-auto pr-1"></div>
+        <div id="duchyDetailPanel" class="rounded-xl bg-slate-900/75 border border-slate-800 p-3 sm:p-4 space-y-3"></div>
+      </div>
+    </section>
+
     <!-- Primary Building (1-10 Levels) -->
-    <section class="card-surface rounded-2xl p-4 sm:p-6 shadow-lg space-y-4">
+    <section id="primaryBuildingSection" class="card-surface rounded-2xl p-4 sm:p-6 shadow-lg space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <div>
           <h2 class="text-base sm:text-lg font-semibold text-white flex items-center gap-2">
@@ -506,7 +519,7 @@
     </section>
 
     <!-- Attached Side Buildings -->
-    <section class="space-y-4">
+    <section id="attachedBuildingsSection" class="space-y-4">
       <div class="card-surface rounded-2xl p-4 sm:p-5 shadow-lg flex flex-col md:flex-row md:items-center md:justify-between gap-3">
         <div id="groupTabs" class="flex flex-wrap items-center gap-2"></div>
         <div class="flex items-center gap-2">
@@ -3094,10 +3107,69 @@
       state.selectedDistrictId = did;
       state.primaryLevel = state.optLevel;
       applyCountyPreset(cid);
+      applyWorkspaceTab("district");
+      const optEl = document.getElementById("optimizerSection");
+      if (optEl && optEl.scrollIntoView) optEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
+
+    // ===== Mobile-Friendly Workspace Tabs =====
+    state.workspaceTab = "district"; // "district" | "county" | "duchy"
+
+    function applyWorkspaceTab(tab) {
+      state.workspaceTab = tab;
+      document.querySelectorAll("#workspaceTabs [data-wtab]").forEach(btn => {
+        const active = btn.dataset.wtab === tab;
+        btn.className = active
+          ? "px-2 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition bg-amber-500/20 text-amber-200 border border-amber-500/45 shadow-sm"
+          : "px-2 sm:px-3 py-2 rounded-xl text-xs sm:text-sm font-medium transition bg-slate-900/60 text-slate-400 border border-transparent hover:text-slate-200 hover:bg-slate-800/70";
+      });
+      const show = (id, vis) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.toggle("hidden", !vis);
+      };
+      if (tab === "district") {
+        show("districtSummary", true);
+        show("optimizerSection", true);
+        show("primaryBuildingSection", true);
+        show("attachedBuildingsSection", true);
+        show("countyPresetSection", false);
+        show("duchyPlannerSection", false);
+      } else if (tab === "county") {
+        // County presets sit directly above Optimizer & Buildings (zero gap!)
+        show("countyPresetSection", true);
+        show("districtSummary", true);
+        show("optimizerSection", true);
+        show("primaryBuildingSection", true);
+        show("attachedBuildingsSection", true);
+        show("duchyPlannerSection", false);
+        if (!state.countyPanelOpen) {
+          state.countyPanelOpen = true;
+          if (typeof renderCountyPresets === "function") renderCountyPresets();
+        }
+      } else {
+        // Duchy planner full clean workspace
+        show("duchyPlannerSection", true);
+        show("countyPresetSection", false);
+        show("districtSummary", false);
+        show("optimizerSection", false);
+        show("primaryBuildingSection", false);
+        show("attachedBuildingsSection", false);
+        if (!state.duchyPanelOpen) {
+          state.duchyPanelOpen = true;
+        }
+        if (typeof renderDuchyPlanner === "function") renderDuchyPlanner();
+      }
+    }
+
+    document.getElementById("workspaceTabs").addEventListener("click", e => {
+      const btn = e.target.closest("[data-wtab]");
+      if (!btn) return;
+      applyWorkspaceTab(btn.dataset.wtab);
     });
 
     renderAll();
-    renderDuchyPlanner();
+    applyWorkspaceTab('district');
   </script>
 </body>
 </html>
