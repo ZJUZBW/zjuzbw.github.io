@@ -16,7 +16,7 @@
   * 全专长分析（暂无）
   * MOD相关（暂无）
 * 十字军之王III
-  * [CK3伯爵领资源区划与附属建筑数值查询](/CK3/district.html ':ignore')
+  * [CK3资源区划模拟器](/CK3/district.html ':ignore')
 * 建议
   * 暂无
 
