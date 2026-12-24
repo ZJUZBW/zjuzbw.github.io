@@ -480,14 +480,17 @@
             </div>
             <div id="duchyCfGrid" class="flex flex-wrap gap-1.5"></div>
           </div>
-          <div class="pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-1.5 text-[11px]">
-            <span class="text-slate-400 shrink-0">优先考虑资源：</span>
-            <select id="duchyPrioMode" class="bg-slate-900 border border-slate-700/80 text-amber-300 font-semibold rounded-md px-1.5 py-0.5 focus:outline-none">
-              <option value="off">不启用</option>
-              <option value="first">第一优先级</option>
-              <option value="second">第二优先级</option>
-            </select>
-            <div id="duchyPrioCats" class="flex flex-wrap items-center gap-1"></div>
+          <div class="pt-2 border-t border-slate-800/80 space-y-1 text-[11px]">
+            <div class="flex flex-wrap items-center gap-1.5">
+              <span class="text-slate-400 shrink-0 cursor-help" title="总体决策顺序：手动锁定伯爵领 ＞ 自给自足四大支柱分配 ＞ 预设目标（月税收/贸易产值）＋ 资源优先级筛选">优先考虑资源：</span>
+              <select id="duchyPrioMode" class="bg-slate-900 border border-slate-700/80 text-amber-300 font-semibold rounded-md px-1.5 py-0.5 focus:outline-none">
+                <option value="off">不启用</option>
+                <option value="first">第一优先级（无条件优先）</option>
+                <option value="second">第二优先级（保≥90%收益）</option>
+              </select>
+              <div id="duchyPrioCats" class="flex flex-wrap items-center gap-1"></div>
+            </div>
+            <div id="duchyPrioHint" class="text-[10px] leading-relaxed text-slate-400/90"></div>
           </div>
           <div id="duchyActiveBasis" class="text-[11px] text-slate-400"></div>
         </div>
@@ -607,6 +610,7 @@
       selectedDuchyName: "",
       duchyPrioMode: "off", // "off" | "first" | "second"
       duchyPrioSet: new Set(),
+      duchyLockedDistricts: {}, // { [countyId]: districtId }
       terrainMode: "capital" // "capital" | "best_barony"
     };
 
@@ -1132,7 +1136,39 @@
       return Number(n.toFixed(decimals)).toString();
     }
 
-    function isLevelUnlocked(lv, era, distLevel, d, gKey) {
+    function isCultureFaithReq(req) {
+      return req.startsWith("文化传统：") || req.startsWith("文化传承：") || req.startsWith("地区革新：") || req.startsWith("丝路革新：");
+    }
+
+    function getMissingCultureFaithReqs(lv, lid = null) {
+      const missing = [];
+      const levelsToCheck = [];
+      if (lid) {
+        const line = getLine(lid);
+        if (line && line.levels) {
+          for (const x of line.levels) {
+            if (x.level <= lv.level) levelsToCheck.push(x);
+          }
+        }
+      }
+      if (!levelsToCheck.length) levelsToCheck.push(lv);
+      for (const curLv of levelsToCheck) {
+        const faithReqs = [];
+        for (const req of (curLv.reqs || [])) {
+          if (isCultureFaithReq(req) && !state.optCultureFaithSet.has(req)) {
+            if (!missing.includes(req)) missing.push(req);
+          }
+          if (req.startsWith("宗教：")) faithReqs.push(req);
+        }
+        if (faithReqs.length > 0 && !faithReqs.some(r => state.optCultureFaithSet.has(r))) {
+          const joined = faithReqs.join(" 或 ");
+          if (!missing.includes(joined)) missing.push(joined);
+        }
+      }
+      return missing;
+    }
+
+    function isLevelUnlocked(lv, era, distLevel, d, gKey, unlockAllCF = false) {
       if (lv.forbiddenBuildings && d.primaryId && lv.forbiddenBuildings.includes(d.primaryId)) return false;
       if (gKey === "minor" && lv.reqGoods && lv.reqGoods.length > 0) {
         const prodGoods = d.id === "mine_district" ? state.selectedMinerals : [d.tradeGood.split("（")[0]];
@@ -1154,8 +1190,8 @@
         if (req.startsWith("地形：")) {
           terrainReqs.push(req);
         }
-        if (req.startsWith("文化传统：") || req.startsWith("文化传承：") || req.startsWith("地区革新：") || req.startsWith("丝路革新：")) {
-          if (!state.optCultureFaithSet.has(req)) return false;
+        if (isCultureFaithReq(req)) {
+          if (!unlockAllCF && !state.optCultureFaithSet.has(req)) return false;
         }
         if (req.startsWith("宗教：")) {
           faithReqs.push(req);
@@ -1165,7 +1201,7 @@
           // 部落时代通用革新，全时代已解锁
         } else if (req.startsWith("innovation_") && era < 2) return false;
       }
-      if (faithReqs.length > 0 && !faithReqs.some(r => state.optCultureFaithSet.has(r))) return false;
+      if (!unlockAllCF && faithReqs.length > 0 && !faithReqs.some(r => state.optCultureFaithSet.has(r))) return false;
       if (terrainReqs.length > 0 && !terrainReqs.some(r => state.optSpecialTerrainSet.has(r))) return false;
       if (d.id === "mine_district" && lv.reqGoods && lv.reqGoods.length > 0) {
         if (!lv.reqGoods.some(g => state.selectedMinerals.includes(g))) return false;
@@ -1645,50 +1681,61 @@
 
       const eligibleGroups = state.optIncludeMinor ? ["exclusive", "shared", "minor"] : ["exclusive", "shared"];
       const districtLineNames = new Set();
-      const maxUnlockedByName = new Map();
-      const rawUnlocked = [];
       for (const gKey of eligibleGroups) {
-        for (const lid of d.groups[gKey]) {
-          const line = getLine(lid);
-          districtLineNames.add(line.lineName);
-          let bestLv = null;
-          for (const lv of line.levels) {
-            if (!isLevelUnlocked(lv, state.optEra, state.optLevel, d, gKey)) break;
-            bestLv = lv;
-          }
-          if (bestLv) {
-            maxUnlockedByName.set(line.lineName, bestLv.level);
-            rawUnlocked.push({ lid, gKey, line });
-          }
-        }
+        for (const lid of d.groups[gKey]) districtLineNames.add(getLine(lid).lineName);
       }
-      const cands = [];
-      for (const item of rawUnlocked) {
-        const { lid, gKey, line } = item;
-        let bestLv = null;
-        for (const lv of line.levels) {
-          if (!isLevelUnlocked(lv, state.optEra, state.optLevel, d, gKey)) break;
-          let rbOk = true;
-          for (const rb of (lv.reqBuildings || [])) {
-            if (districtLineNames.has(rb.name)) {
-              const have = maxUnlockedByName.get(rb.name) || 0;
-              if (have < rb.minLevel) { rbOk = false; break; }
+
+      const buildOptCands = (unlockAllCF) => {
+        const maxUnlockedByName = new Map();
+        const rawUnlocked = [];
+        for (const gKey of eligibleGroups) {
+          for (const lid of d.groups[gKey]) {
+            const line = getLine(lid);
+            let bestLv = null;
+            for (const lv of line.levels) {
+              if (!isLevelUnlocked(lv, state.optEra, state.optLevel, d, gKey, unlockAllCF)) break;
+              bestLv = lv;
+            }
+            if (bestLv) {
+              maxUnlockedByName.set(line.lineName, bestLv.level);
+              rawUnlocked.push({ lid, gKey, line });
             }
           }
-          if (!rbOk) break;
-          bestLv = lv;
         }
-        if (!bestLv) continue;
-        const m = extractMetrics(bestLv, targetGoods, state.optNeedsOk);
-        const hasTax = Object.keys(m.taxAdd).length > 0 || Object.keys(m.taxMult).length > 0;
-        const hasOut = Object.keys(m.outAdd).length > 0 || Object.keys(m.outMult).length > 0;
-        if (hasTax || hasOut) {
-          cands.push({ lid, gKey, lineName: line.lineName, lv: bestLv, m });
+        const outCands = [];
+        for (const item of rawUnlocked) {
+          const { lid, gKey, line } = item;
+          let bestLv = null;
+          for (const lv of line.levels) {
+            if (!isLevelUnlocked(lv, state.optEra, state.optLevel, d, gKey, unlockAllCF)) break;
+            let rbOk = true;
+            for (const rb of (lv.reqBuildings || [])) {
+              if (districtLineNames.has(rb.name)) {
+                const have = maxUnlockedByName.get(rb.name) || 0;
+                if (have < rb.minLevel) { rbOk = false; break; }
+              }
+            }
+            if (!rbOk) break;
+            bestLv = lv;
+          }
+          if (!bestLv) continue;
+          const m = extractMetrics(bestLv, targetGoods, state.optNeedsOk);
+          const hasTax = Object.keys(m.taxAdd).length > 0 || Object.keys(m.taxMult).length > 0;
+          const hasOut = Object.keys(m.outAdd).length > 0 || Object.keys(m.outMult).length > 0;
+          if (hasTax || hasOut) {
+            outCands.push({ lid, gKey, lineName: line.lineName, lv: bestLv, m });
+          }
         }
-      }
+        return outCands;
+      };
+
+      const cands = buildOptCands(false);
+      const candsAllCF = buildOptCands(true);
 
       const bestTax = findBestCombo(cands, totalSlots, primaryMetrics, targetGoods, "tax", districtLineNames);
       const bestOut = findBestCombo(cands, totalSlots, primaryMetrics, targetGoods, "out", districtLineNames);
+      const bestTaxAllCF = findBestCombo(candsAllCF, totalSlots, primaryMetrics, targetGoods, "tax", districtLineNames);
+      const bestOutAllCF = findBestCombo(candsAllCF, totalSlots, primaryMetrics, targetGoods, "out", districtLineNames);
       state.optTaxLids = new Set(bestTax.core.map(it => it.lid));
       state.optTaxTieLids = new Set(bestTax.tied.map(it => it.lid));
       state.optOutLids = new Set(bestOut.core.map(it => it.lid));
@@ -1784,7 +1831,46 @@
         : "";
       const outSub = `<div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(targetGoods.map(g => `${g}基础 ${fmtFloat(bestOut.score.oAdd[g] || 0, 0)} × (1 + ${fmtFloat((bestOut.score.oMult[g] || 0) * 100, 1)}%)`).join(" · "))}</div>${secOutHtml}${extraSecHtml}`;
 
-      const renderComboCardV2 = (title, badgeCls, valStr, subHtml, res) => `
+      const buildAllCFCompareHtml = (kind, curRes, allRes) => {
+        const curSumOut = targetGoods.reduce((s, g) => s + (curRes.score.oAdd[g] || 0) * (1 + (curRes.score.oMult[g] || 0)), 0);
+        const allSumOut = targetGoods.reduce((s, g) => s + (allRes.score.oAdd[g] || 0) * (1 + (allRes.score.oMult[g] || 0)), 0);
+        const isBetter = kind === "tax"
+          ? (allRes.score.totalTax > curRes.score.totalTax + 1e-4)
+          : (allSumOut > curSumOut + 1e-4);
+
+        if (!isBetter) {
+          return `<div class="pt-2 border-t border-slate-800/70 text-[11px] text-emerald-300/80">✓ 已达全「特殊文化/革新/宗教」解锁条件下的最高${kind === "tax" ? "税收" : "主资源产出"}</div>`;
+        }
+
+        const missingItems = [];
+        const seenReqs = new Set();
+        const curLevelByLid = new Map(cands.map(c => [c.lid, c.lv.level]));
+        for (const it of [...allRes.core, ...allRes.tied]) {
+          const curLv = curLevelByLid.get(it.lid) || 0;
+          const mReqs = getMissingCultureFaithReqs(it.lv, it.lid);
+          if (mReqs.length > 0 && it.lv.level > curLv) {
+            missingItems.push({ it, mReqs });
+            for (const r of mReqs) seenReqs.add(r);
+          }
+        }
+        const metricText = kind === "tax"
+          ? `总税收 ${fmtFloat(allRes.score.totalTax, 2)} / 月（<span class="text-emerald-300">+${fmtFloat(allRes.score.totalTax - curRes.score.totalTax, 2)}</span>）`
+          : `${escapeHtml(targetGoods.map(g => `${g} ${fmtFloat((allRes.score.oAdd[g] || 0) * (1 + (allRes.score.oMult[g] || 0)), 1)}`).join(" / "))}（<span class="text-emerald-300">+${fmtFloat(allSumOut - curSumOut, 1)}</span>）`;
+
+        const reqChips = [...seenReqs].map(r => `<span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-200 border border-rose-500/40 text-[10px]">${escapeHtml(r)}</span>`).join("");
+        const bldgChips = missingItems.map(({ it }) => `<button type="button" data-jump-lid="${escapeHtml(it.lid)}" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] bg-slate-800/90 border border-sky-500/40 text-sky-200 hover:bg-slate-700/80 transition cursor-pointer">[${chipNameMap[it.gKey] || "附属"}] ${escapeHtml(it.lv.name)}</button>`).join("");
+
+        return `<div class="pt-2.5 border-t border-slate-800/80 space-y-1.5 text-[11px]">
+          <div class="flex flex-wrap items-center gap-1.5">
+            <span class="px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-200 border border-sky-500/40 text-[10px] font-medium">全文化/革新/宗教上限</span>
+            <span class="font-semibold text-slate-100">${metricText}</span>
+          </div>
+          ${reqChips ? `<div class="flex flex-wrap items-center gap-1"><span class="text-[10px] text-slate-400">当前缺失解锁：</span>${reqChips}</div>` : ""}
+          ${bldgChips ? `<div class="flex flex-wrap items-center gap-1"><span class="text-[10px] text-slate-400">需解锁建筑（点击定位）：</span>${bldgChips}</div>` : ""}
+        </div>`;
+      };
+
+      const renderComboCardV2 = (title, badgeCls, valStr, subHtml, res, extraFooterHtml = "") => `
         <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-4 space-y-3">
           <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2">
             <div class="min-w-0 flex-1">
@@ -1806,13 +1892,14 @@
               </div>
             </div>` : ""}
           </div>
+          ${extraFooterHtml}
         </div>
       `;
 
       if (typeof renderDuchyPlanner === "function" && state.duchyPanelOpen) setTimeout(renderDuchyPlanner, 0);
       document.getElementById("optimizerResults").innerHTML =
-        renderComboCardV2("最佳税收组合（分税区计算后汇总总税收）", "badge-gold", `总税收 ${fmtFloat(bestTax.score.totalTax, 2)} / 月`, taxBreakdownHtml, bestTax) +
-        renderComboCardV2(`最佳主资源产出组合（${targetGoods.join("/")}）`, "badge-green", outBreak, outSub, bestOut);
+        renderComboCardV2("最佳税收组合（分税区计算后汇总总税收）", "badge-gold", `总税收 ${fmtFloat(bestTax.score.totalTax, 2)} / 月`, taxBreakdownHtml, bestTax, buildAllCFCompareHtml("tax", bestTax, bestTaxAllCF)) +
+        renderComboCardV2(`最佳主资源产出组合（${targetGoods.join("/")}）`, "badge-green", outBreak, outSub, bestOut, buildAllCFCompareHtml("out", bestOut, bestOutAllCF));
     }
 
     function renderAll() {
@@ -2666,6 +2753,17 @@
           }" title="包含：${escapeHtml(cat.goods.join(" / "))}">${escapeHtml(cat.label)}</button>`;
         }).join("");
       }
+      const pHintEl = document.getElementById("duchyPrioHint");
+      if (pHintEl) {
+        const orderTxt = `<span class="text-slate-300">规则顺序：</span><span class="text-violet-300">手动锁定</span> ＞ <span class="text-emerald-300">自给自足支柱</span> ＞ <span class="text-amber-300">预设目标＋资源优先级</span>`;
+        if (state.duchyPrioMode === "first" && state.duchyPrioSet.size > 0) {
+          pHintEl.innerHTML = `${orderTxt} ｜ <span class="text-fuchsia-300">第一优先级</span>：只要未锁定伯爵领有能产出已选资源的区划，就无条件从命中项里选当前预设（月税/贸易产值）最高的，哪怕低于全局最优值；自给自足支柱分配不受此影响。`;
+        } else if (state.duchyPrioMode === "second" && state.duchyPrioSet.size > 0) {
+          pHintEl.innerHTML = `${orderTxt} ｜ <span class="text-fuchsia-300">第二优先级</span>：只在收益达到最高值 <span class="text-amber-300">≥90%</span> 的候选里优先选出目标资源；若命中项收益都低于 90%，则取全局最高；自给自足支柱分配不受此影响。`;
+        } else {
+          pHintEl.innerHTML = `${orderTxt} ｜ 当前未启用资源筛选（直接按月税/贸易产值取最高）；点击右侧分类将自动切换为「第一优先级」。`;
+        }
+      }
       if (basisEl) {
         const modeTxt = state.taxMode === "normal" ? "非部落制(常规)" : "部落制";
         const shortEraLabels = { 0: "部落", 1: "早期", 2: "中期", 3: "晚期" };
@@ -2921,22 +3019,57 @@
       const coveredPillars = [];
       const prioSet = getActivePrioGoodsSet();
 
+      const lockedMap = state.duchyLockedDistricts || {};
+      const getLockedOpt = (ce) => {
+        const lid = lockedMap[ce.rec.id];
+        if (!lid) return null;
+        return ce.opts.find(o => o.d.id === lid) || null;
+      };
+
       if (mode === "tax") {
         for (const ce of countyEvals) {
-          if (!ce.opts.length) { assignments.push({ rec: ce.rec, role: "无可用", pick: null }); continue; }
-          const pick = pickBestOptionWithPriority(ce.opts, true, prioSet, state.duchyPrioMode);
-          assignments.push({ rec: ce.rec, role: "当地税收", pick, useTaxCombo: true });
+          if (!ce.opts.length) { assignments.push({ rec: ce.rec, role: "无可用", pick: null, opts: [] }); continue; }
+          const lockedOpt = getLockedOpt(ce);
+          if (lockedOpt) {
+            assignments.push({ rec: ce.rec, role: "已锁定", pick: lockedOpt, useTaxCombo: true, locked: true, opts: ce.opts });
+          } else {
+            const pick = pickBestOptionWithPriority(ce.opts, true, prioSet, state.duchyPrioMode);
+            assignments.push({ rec: ce.rec, role: "当地税收", pick, useTaxCombo: true, locked: false, opts: ce.opts });
+          }
         }
       } else if (mode === "trade") {
         for (const ce of countyEvals) {
-          if (!ce.opts.length) { assignments.push({ rec: ce.rec, role: "无可用", pick: null }); continue; }
-          const pick = pickBestOptionWithPriority(ce.opts, false, prioSet, state.duchyPrioMode);
-          assignments.push({ rec: ce.rec, role: "贸易产值", pick, useTaxCombo: false });
+          if (!ce.opts.length) { assignments.push({ rec: ce.rec, role: "无可用", pick: null, opts: [] }); continue; }
+          const lockedOpt = getLockedOpt(ce);
+          if (lockedOpt) {
+            assignments.push({ rec: ce.rec, role: "已锁定", pick: lockedOpt, useTaxCombo: false, locked: true, opts: ce.opts });
+          } else {
+            const pick = pickBestOptionWithPriority(ce.opts, false, prioSet, state.duchyPrioMode);
+            assignments.push({ rec: ce.rec, role: "贸易产值", pick, useTaxCombo: false, locked: false, opts: ce.opts });
+          }
         }
       } else {
         // self_tax or self_trade: cover carpentry, stone, cereals, livestock_fish on distinct counties
         const isSelfTax = mode === "self_tax";
         const usedCountyIds = new Set();
+        const assignedMap = new Map();
+        const coveredPillarKeys = new Set();
+
+        // Respect manually locked counties first, and record any pillars they already satisfy
+        for (const ce of countyEvals) {
+          const lockedOpt = getLockedOpt(ce);
+          if (!lockedOpt) continue;
+          usedCountyIds.add(ce.rec.id);
+          const hitPillar = SELF_PILLARS.find(p => p.distIds.includes(lockedOpt.d.id));
+          let roleLabel = "已锁定";
+          if (hitPillar && !coveredPillarKeys.has(hitPillar.key)) {
+            coveredPillarKeys.add(hitPillar.key);
+            coveredPillars.push(hitPillar.label);
+            roleLabel = `已锁定·${hitPillar.label}`;
+          }
+          assignedMap.set(ce.rec.id, { rec: ce.rec, role: roleLabel, pick: lockedOpt, useTaxCombo: isSelfTax, locked: true, opts: ce.opts });
+        }
+
         const bestAltByCounty = new Map();
         for (const ce of countyEvals) {
           if (!ce.opts.length) { bestAltByCounty.set(ce.rec.id, 0); continue; }
@@ -2948,8 +3081,8 @@
             bestAltByCounty.set(ce.rec.id, bt.outTV.total);
           }
         }
-        const assignedMap = new Map();
         for (const p of SELF_PILLARS) {
+          if (coveredPillarKeys.has(p.key)) continue;
           let bestChoice = null;
           for (const ce of countyEvals) {
             if (usedCountyIds.has(ce.rec.id)) continue;
@@ -2966,8 +3099,9 @@
           }
           if (bestChoice) {
             usedCountyIds.add(bestChoice.rec.id);
-            assignedMap.set(bestChoice.rec.id, { rec: bestChoice.rec, role: bestChoice.role, pick: bestChoice.opt, useTaxCombo: isSelfTax });
+            assignedMap.set(bestChoice.rec.id, { rec: bestChoice.rec, role: bestChoice.role, pick: bestChoice.opt, useTaxCombo: isSelfTax, locked: false, opts: countyEvals.find(x => x.rec.id === bestChoice.rec.id).opts });
             coveredPillars.push(p.label);
+            coveredPillarKeys.add(p.key);
           } else {
             missingPillars.push(p.label);
           }
@@ -2976,13 +3110,13 @@
           if (assignedMap.has(ce.rec.id)) {
             assignments.push(assignedMap.get(ce.rec.id));
           } else if (!ce.opts.length) {
-            assignments.push({ rec: ce.rec, role: "无可用", pick: null });
+            assignments.push({ rec: ce.rec, role: "无可用", pick: null, opts: [] });
           } else if (isSelfTax) {
             const pick = pickBestOptionWithPriority(ce.opts, true, prioSet, state.duchyPrioMode);
-            assignments.push({ rec: ce.rec, role: "当地税收", pick, useTaxCombo: true });
+            assignments.push({ rec: ce.rec, role: "当地税收", pick, useTaxCombo: true, locked: false, opts: ce.opts });
           } else {
             const pick = pickBestOptionWithPriority(ce.opts, false, prioSet, state.duchyPrioMode);
-            assignments.push({ rec: ce.rec, role: "贸易产值", pick, useTaxCombo: false });
+            assignments.push({ rec: ce.rec, role: "贸易产值", pick, useTaxCombo: false, locked: false, opts: ce.opts });
           }
         }
       }
@@ -3081,7 +3215,8 @@
           const tip = rb ? rb.label : (t.id === "tropical_seasons_region" ? "可建造：水库与蓄水池（热带季风区）" : t.id === "entrepot_counties_region" ? "重要商埠地区（标签标记）" : "");
           return renderHoverChip(tagChipClass(t.cat), t.label, tip);
         }).join("");
-        const roleCls = a.role === "当地税收" ? "bg-amber-500/20 text-amber-200 border-amber-500/40"
+        const roleCls = a.locked ? "bg-violet-500/25 text-violet-200 border-violet-400/50"
+          : a.role === "当地税收" ? "bg-amber-500/20 text-amber-200 border-amber-500/40"
           : a.role === "贸易产值" ? "bg-sky-500/20 text-sky-200 border-sky-500/40"
           : "bg-emerald-500/20 text-emerald-200 border-emerald-500/40";
         if (!a.pick) {
@@ -3115,11 +3250,25 @@
           </td>
           <td class="py-2 pr-2 align-top">
             <div class="flex items-center gap-1.5 flex-wrap">
-              <span class="px-1.5 py-0.2 rounded text-[10px] border ${roleCls}">${escapeHtml(a.role)}</span>${(state.duchyPrioMode !== "off" && optProducesPrio(a.pick, getActivePrioGoodsSet(), a.useTaxCombo)) ? `<span class="px-1 py-0.2 rounded text-[10px] bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-500/40">★优先</span>` : ""}
+              <span class="px-1.5 py-0.2 rounded text-[10px] border ${roleCls}">${a.locked ? "🔒 " : ""}${escapeHtml(a.role)}</span>${(state.duchyPrioMode !== "off" && optProducesPrio(a.pick, getActivePrioGoodsSet(), a.useTaxCombo)) ? `<span class="px-1 py-0.2 rounded text-[10px] bg-fuchsia-500/20 text-fuchsia-200 border border-fuchsia-500/40">★优先</span>` : ""}
               <span class="font-semibold text-white">${escapeHtml(a.pick.d.name)}</span>
+              ${a.locked ? `<button type="button" data-unlock-county="${escapeHtml(a.rec.id)}" class="px-1.5 py-0 rounded text-[10px] border border-slate-600/80 bg-slate-800/80 text-slate-300 hover:text-white hover:border-slate-400 transition" title="取消锁定，恢复按优先级自动组合">解锁</button>` : ""}
             </div>
-            <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(a.pick.d.category)}</div>
-            <div class="text-[10px] text-slate-400/90 mt-0.5">${escapeHtml(((a.useTaxCombo ? a.pick.taxCombo : a.pick.outCombo).core || []).map(it => it.lv.name).join(" / ") || "仅主建筑")}</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(a.pick.d.category)} · ${escapeHtml(((a.useTaxCombo ? a.pick.taxCombo : a.pick.outCombo).core || []).map(it => it.lv.name).join(" / ") || "仅主建筑")}</div>
+            ${(a.opts && a.opts.length) ? `<div class="flex flex-wrap gap-1 mt-1.5">${[...a.opts].sort((x, y) => a.useTaxCombo ? (y.taxVal - x.taxVal) : (y.outTV.total - x.outTV.total)).map(opt => {
+              const isSelected = opt.d.id === a.pick.d.id;
+              const isLockedThis = a.locked && isSelected;
+              const shortName = opt.d.name.replace(/区划$/, "");
+              const tV = a.useTaxCombo ? opt.taxVal : opt.outTaxVal;
+              const tvV = a.useTaxCombo ? opt.taxTV.total : opt.outTV.total;
+              const chipCls = isLockedThis
+                ? "bg-violet-500/25 text-violet-100 border-violet-400/70 font-semibold"
+                : isSelected
+                  ? "bg-amber-500/20 text-amber-200 border-amber-500/50 font-semibold"
+                  : "bg-slate-900/70 text-slate-400 border-slate-700/70 hover:text-slate-200 hover:border-slate-500";
+              const tip = `${opt.d.name}｜月税 ${fmtFloat(tV, 2)} · 贸易产值 ${fmtFloat(tvV, 1)}${isLockedThis ? "（再次点击解锁）" : "（点击锁定该区划）"}`;
+              return `<button type="button" data-lock-county="${escapeHtml(a.rec.id)}" data-lock-dist="${escapeHtml(opt.d.id)}" class="px-1.5 py-0.5 rounded border text-[10px] transition ${chipCls}" title="${escapeHtml(tip)}">${isLockedThis ? "🔒 " : ""}${escapeHtml(shortName)}</button>`;
+            }).join("")}</div>` : ""}
           </td>
           <td class="py-2 pr-2 align-top text-right font-semibold text-amber-300 whitespace-nowrap">${fmtFloat(taxV, 2)}</td>
           <td class="py-2 pr-2 align-top text-right font-semibold text-emerald-300 whitespace-nowrap">${fmtFloat(tvObj.total, 2)}</td>
@@ -3139,6 +3288,10 @@
               <h3 class="text-base font-bold text-white">${escapeHtml(activeDuchy.name)}公爵领</h3>
               <span class="px-2 py-0.5 text-[11px] rounded-full badge-slate">${activeDuchy.counties.length} 个伯爵领</span>
               <span class="px-2 py-0.5 text-[11px] rounded-full badge-gold">预设：${escapeHtml(modeLabels[state.duchyPresetMode])}</span>
+              ${(() => {
+                const lockCnt = activeDuchy.counties.filter(c => state.duchyLockedDistricts && state.duchyLockedDistricts[c.id]).length;
+                return lockCnt > 0 ? `<button type="button" data-clear-duchy-locks="${escapeHtml(activeDuchy.name)}" class="px-2 py-0.5 text-[11px] rounded-full border border-violet-400/50 bg-violet-500/20 text-violet-200 hover:bg-violet-500/30 transition" title="清空当前公爵领的所有手动锁定，全部恢复自动组合">🔒 已锁定 ${lockCnt} 个 · 清空锁定</button>` : "";
+              })()}
             </div>
             ${pillarHtml}
           </div>
@@ -3158,7 +3311,7 @@
             <thead class="text-[11px] text-slate-400 border-b border-slate-700/80">
               <tr>
                 <th class="py-1.5 pr-2 font-medium">伯爵领 / 地形与加成</th>
-                <th class="py-1.5 pr-2 font-medium">推荐区划</th>
+                <th class="py-1.5 pr-2 font-medium">推荐区划 <span class="text-[10px] font-normal text-slate-500">（点击可建区划锁定）</span></th>
                 <th class="py-1.5 pr-2 font-medium text-right">月税收</th>
                 <th class="py-1.5 pr-2 font-medium text-right">贸易产值</th>
                 <th class="py-1.5 font-medium">产出明细（产量/基价产值）</th>
@@ -3287,6 +3440,32 @@
       renderDuchyPlanner();
     });
     document.getElementById("duchyDetailPanel").addEventListener("click", e => {
+      const clearBtn = e.target.closest("[data-clear-duchy-locks]");
+      if (clearBtn) {
+        const dName = clearBtn.dataset.clearDuchyLocks;
+        const duchyObj = DUCHY_LIST.find(x => x.name === dName);
+        if (duchyObj && state.duchyLockedDistricts) {
+          for (const c of duchyObj.counties) delete state.duchyLockedDistricts[c.id];
+        }
+        renderDuchyPlanner();
+        return;
+      }
+      const unlockBtn = e.target.closest("[data-unlock-county]");
+      if (unlockBtn) {
+        if (state.duchyLockedDistricts) delete state.duchyLockedDistricts[unlockBtn.dataset.unlockCounty];
+        renderDuchyPlanner();
+        return;
+      }
+      const lockBtn = e.target.closest("[data-lock-county][data-lock-dist]");
+      if (lockBtn) {
+        const cid = lockBtn.dataset.lockCounty;
+        const did = lockBtn.dataset.lockDist;
+        if (!state.duchyLockedDistricts) state.duchyLockedDistricts = {};
+        if (state.duchyLockedDistricts[cid] === did) delete state.duchyLockedDistricts[cid];
+        else state.duchyLockedDistricts[cid] = did;
+        renderDuchyPlanner();
+        return;
+      }
       const btn = e.target.closest("[data-apply-duchy-county]");
       if (!btn) return;
       const cid = btn.dataset.applyDuchyCounty;
